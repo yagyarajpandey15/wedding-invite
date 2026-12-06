@@ -8,12 +8,19 @@ interface CountdownProps {
   targetDate?: string;
 }
 
-function getTimeRemaining(targetDateStr: string) {
+interface TimeLeft {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+function getTimeRemaining(targetDateStr: string): TimeLeft {
   const target = new Date(targetDateStr).getTime();
-  const now = new Date().getTime();
+  const now = Date.now();
   const difference = target - now;
 
-  if (difference <= 0 || isNaN(difference)) {
+  if (difference <= 0 || Number.isNaN(difference)) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0 };
   }
 
@@ -26,18 +33,44 @@ function getTimeRemaining(targetDateStr: string) {
 }
 
 export default function Countdown({ targetDate = "2027-02-11T00:00:00+05:30" }: CountdownProps) {
-  // Initialize with exact calculation so SSR and client start with real values instead of static 88
-  const [timeLeft, setTimeLeft] = useState(() => getTimeRemaining(targetDate));
+  // Start with null so SSR and initial client hydration match identically,
+  // avoiding stale build-time values getting stuck in the DOM after hydration.
+  const [timeLeft, setTimeLeft] = useState<TimeLeft | null>(null);
 
   useEffect(() => {
-    // Immediately synchronize with client local clock
-    setTimeLeft(getTimeRemaining(targetDate));
+    const syncTime = () => {
+      const next = getTimeRemaining(targetDate);
+      setTimeLeft((prev) => {
+        if (
+          prev &&
+          prev.days === next.days &&
+          prev.hours === next.hours &&
+          prev.minutes === next.minutes &&
+          prev.seconds === next.seconds
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    };
 
-    const interval = setInterval(() => {
-      setTimeLeft(getTimeRemaining(targetDate));
-    }, 1000);
+    syncTime();
+    const interval = setInterval(syncTime, 250);
 
-    return () => clearInterval(interval);
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        syncTime();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", syncTime);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", syncTime);
+    };
   }, [targetDate]);
 
   return (
@@ -58,18 +91,18 @@ export default function Countdown({ targetDate = "2027-02-11T00:00:00+05:30" }: 
         COUNTDOWN
       </p>
 
-      {/* 4 Columns for Days, Hours, Minutes, Seconds - protected against browser translation mutations */}
+      {/* 4 Columns for Days, Hours, Minutes, Seconds - remounts cleanly when live client clock attaches */}
       <div
+        key={timeLeft ? "live" : "ssr"}
         translate="no"
         className="notranslate grid grid-cols-4 gap-1 max-w-[320px] mx-auto text-center items-center relative z-10"
       >
         <div className="flex flex-col items-center" translate="no">
           <span
             translate="no"
-            suppressHydrationWarning
-            className="notranslate font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
+            className="notranslate tabular-nums font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
           >
-            {timeLeft.days}
+            {timeLeft ? timeLeft.days : "--"}
           </span>
           <span
             translate="no"
@@ -82,10 +115,9 @@ export default function Countdown({ targetDate = "2027-02-11T00:00:00+05:30" }: 
         <div className="flex flex-col items-center" translate="no">
           <span
             translate="no"
-            suppressHydrationWarning
-            className="notranslate font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
+            className="notranslate tabular-nums font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
           >
-            {String(timeLeft.hours).padStart(2, "0")}
+            {timeLeft ? String(timeLeft.hours).padStart(2, "0") : "--"}
           </span>
           <span
             translate="no"
@@ -98,10 +130,9 @@ export default function Countdown({ targetDate = "2027-02-11T00:00:00+05:30" }: 
         <div className="flex flex-col items-center" translate="no">
           <span
             translate="no"
-            suppressHydrationWarning
-            className="notranslate font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
+            className="notranslate tabular-nums font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
           >
-            {String(timeLeft.minutes).padStart(2, "0")}
+            {timeLeft ? String(timeLeft.minutes).padStart(2, "0") : "--"}
           </span>
           <span
             translate="no"
@@ -114,10 +145,9 @@ export default function Countdown({ targetDate = "2027-02-11T00:00:00+05:30" }: 
         <div className="flex flex-col items-center" translate="no">
           <span
             translate="no"
-            suppressHydrationWarning
-            className="notranslate font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
+            className="notranslate tabular-nums font-serif text-3xl sm:text-4xl font-normal tracking-tight text-white drop-shadow-sm"
           >
-            {String(timeLeft.seconds).padStart(2, "0")}
+            {timeLeft ? String(timeLeft.seconds).padStart(2, "0") : "--"}
           </span>
           <span
             translate="no"
